@@ -19,6 +19,8 @@ import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.PowerManager
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -41,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
@@ -115,6 +118,7 @@ class MainActivity : ComponentActivity() {
                         onShowBiometricPrompt = { onSuccess ->
                             showBiometricPrompt(onSuccess)
                         },
+                        onExitApp = { finish() },
                         onBackupAppList = {
                             createBackupLauncher.launch("sandbox_config.json")
                         },
@@ -125,6 +129,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateRecentsScreenshot()
+    }
+
+    override fun onPause() {
+        updateRecentsScreenshot()
+        super.onPause()
+    }
+
+    private fun updateRecentsScreenshot() {
+        setRecentsScreenshotEnabled(
+            !(securityManager.isSetup() && securityManager.isSandboxAppLockEnabled())
+        )
     }
 
     private fun showBiometricPrompt(onSuccess: () -> Unit) {
@@ -151,6 +171,7 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class SandboxScreen {
+    UNLOCK_APP,
     UNLOCK_PRIVATE,
     SETUP_TYPE_SELECTOR,
     SETUP_CREDENTIAL,
@@ -167,14 +188,21 @@ enum class SandboxScreen {
 fun SandboxNavigation(
     securityManager: SandboxSecurityManager,
     onShowBiometricPrompt: (() -> Unit) -> Unit,
+    onExitApp: () -> Unit,
     onBackupAppList: () -> Unit,
     onRestoreAppList: () -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
 
-    var currentScreen by rememberSaveable { 
-        mutableStateOf(if (securityManager.isSetup()) SandboxScreen.MAIN else SandboxScreen.SETUP_TYPE_SELECTOR) 
+    var currentScreen by rememberSaveable {
+        mutableStateOf(
+            when {
+                !securityManager.isSetup() -> SandboxScreen.SETUP_TYPE_SELECTOR
+                securityManager.isSandboxAppLockEnabled() -> SandboxScreen.UNLOCK_APP
+                else -> SandboxScreen.MAIN
+            }
+        )
     }
     var selectedSecurityType by rememberSaveable { mutableStateOf(SecurityType.PIN) }
     var pendingSecurityType by rememberSaveable { mutableStateOf<SecurityType?>(null) }
@@ -197,6 +225,9 @@ fun SandboxNavigation(
     var currentPreferBiometric by remember { mutableStateOf(securityManager.isPreferBiometric()) }
     var hasSecurityQuestion by remember { mutableStateOf(securityManager.hasSecurityQuestion()) }
     var forgotPasswordReturnScreen by rememberSaveable { mutableStateOf(SandboxScreen.UNLOCK_PRIVATE) }
+    var isSandboxLockEnabled by remember { mutableStateOf(securityManager.isSandboxAppLockEnabled()) }
+    var appStopElapsed by rememberSaveable { mutableStateOf(0L) }
+    var lockAppOnReturn by rememberSaveable { mutableStateOf(false) }
 
     val currentScreenState = rememberUpdatedState(currentScreen)
     val currentPrivateBehaviorState = rememberUpdatedState(currentPrivateBehavior)
@@ -211,6 +242,28 @@ fun SandboxNavigation(
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                appStopElapsed = SystemClock.elapsedRealtime()
+                lockAppOnReturn =
+                    context.getSystemService(PowerManager::class.java)?.isInteractive == false
+            } else if (event == Lifecycle.Event.ON_START) {
+                val awayMs = SystemClock.elapsedRealtime() - appStopElapsed
+                val shouldLock = securityManager.isSetup() &&
+                    securityManager.isSandboxAppLockEnabled() &&
+                    currentScreen != SandboxScreen.UNLOCK_APP &&
+                    !isPickingFiles &&
+                    (lockAppOnReturn || appStopElapsed == 0L || awayMs > SANDBOX_LOCK_GRACE_MS)
+                if (shouldLock) {
+                    isPrivateUnlocked = false
+                    isPrivateAreaExpanded = false
+                    isSearchExpanded = false
+                    pendingSecurityType = null
+                    firstCredential = null
+                    isConfirmStep = false
+                    currentScreen = SandboxScreen.UNLOCK_APP
+                }
+            }
+
             if (event == Lifecycle.Event.ON_PAUSE && securityManager.isSetup() && !isPickingFiles) {
                 lastPauseTime = System.currentTimeMillis()
             } else if (event == Lifecycle.Event.ON_RESUME && securityManager.isSetup()) {
@@ -253,6 +306,49 @@ fun SandboxNavigation(
     }
 
     when (currentScreen) {
+        SandboxScreen.UNLOCK_APP -> {
+            val securityType = securityManager.getSecurityType()
+
+            if (securityType == SecurityType.NONE || !securityManager.isSetup()) {
+                currentScreen = SandboxScreen.MAIN
+                return@SandboxNavigation
+            }
+
+            val biometricReady = currentBiometricEnabled && securityManager.isBiometricAvailable()
+            val onAppUnlocked = { currentScreen = SandboxScreen.MAIN }
+
+            BackHandler { onExitApp() }
+
+            LaunchedEffect(Unit) {
+                if (biometricReady && currentPreferBiometric) {
+                    onShowBiometricPrompt(onAppUnlocked)
+                }
+            }
+
+            CredentialPrompt(
+                securityManager = securityManager,
+                securityType = securityType,
+                biometricType = securityManager.unlockBiometricType(biometricReady),
+                onBiometricClick = { onShowBiometricPrompt(onAppUnlocked) },
+                onUnlock = onAppUnlocked,
+                onBack = onExitApp,
+                onForgotPassword = if (securityManager.hasSecurityQuestion()) {
+                    {
+                        forgotPasswordReturnScreen = SandboxScreen.UNLOCK_APP
+                        currentScreen = SandboxScreen.FORGOT_PASSWORD
+                    }
+                } else null,
+                promptText = stringResource(
+                    when (securityType) {
+                        SecurityType.PASSWORD -> R.string.sandbox_lock_prompt_password
+                        SecurityType.PATTERN -> R.string.sandbox_lock_prompt_pattern
+                        else -> R.string.sandbox_lock_prompt_pin
+                    }
+                ),
+                requestInitialFocus = !currentPreferBiometric || !biometricReady
+            )
+        }
+
         SandboxScreen.UNLOCK_PRIVATE -> {
             val securityType = securityManager.getSecurityType()
 
@@ -263,6 +359,7 @@ fun SandboxNavigation(
                 return@SandboxNavigation
             }
 
+            val biometricReady = currentBiometricEnabled && securityManager.isBiometricAvailable()
             val onUnlockSuccess = {
                 if (securityManager.isSetup() && !securityManager.hasSecurityQuestion()) {
                     currentScreen = SandboxScreen.SETUP_SECURITY_QUESTION
@@ -279,60 +376,26 @@ fun SandboxNavigation(
             }
 
             LaunchedEffect(Unit) {
-                if (currentBiometricEnabled && securityManager.isBiometricAvailable() && currentPreferBiometric) {
+                if (biometricReady && currentPreferBiometric) {
                     onShowBiometricPrompt(onUnlockSuccess)
                 }
             }
 
-            when (securityType) {
-                SecurityType.PIN -> {
-                    LockScreen(
-                        isSetup = false,
-                        onUnlock = onUnlockSuccess,
-                        onPinEntered = { pin -> securityManager.verifyCredential(pin) },
-                        biometricType = if (currentBiometricEnabled && securityManager.isBiometricAvailable())
-                            securityManager.getBiometricType() else SandboxSecurityManager.BiometricType.NONE,
-                        onBiometricClick = { onShowBiometricPrompt(onUnlockSuccess) },
-                        onBack = { currentScreen = SandboxScreen.MAIN },
-                        onForgotPassword = if (securityManager.hasSecurityQuestion()) {
-                            { currentScreen = SandboxScreen.FORGOT_PASSWORD }
-                        } else null
-                    )
-                }
-                SecurityType.PASSWORD -> {
-                    PasswordScreen(
-                        isSetup = false,
-                        onUnlock = onUnlockSuccess,
-                        onPasswordEntered = { password -> securityManager.verifyCredential(password) },
-                        biometricType = if (currentBiometricEnabled && securityManager.isBiometricAvailable())
-                            securityManager.getBiometricType() else SandboxSecurityManager.BiometricType.NONE,
-                        onBiometricClick = { onShowBiometricPrompt(onUnlockSuccess) },
-                        onBack = { currentScreen = SandboxScreen.MAIN },
-                        onForgotPassword = if (securityManager.hasSecurityQuestion()) {
-                            { currentScreen = SandboxScreen.FORGOT_PASSWORD }
-                        } else null
-                    )
-                }
-                SecurityType.PATTERN -> {
-                    PatternScreen(
-                        isSetup = false,
-                        onUnlock = onUnlockSuccess,
-                        onPatternEntered = { pattern -> securityManager.verifyPattern(pattern) },
-                        biometricType = if (currentBiometricEnabled && securityManager.isBiometricAvailable())
-                            securityManager.getBiometricType() else SandboxSecurityManager.BiometricType.NONE,
-                        onBiometricClick = { onShowBiometricPrompt(onUnlockSuccess) },
-                        onBack = { currentScreen = SandboxScreen.MAIN },
-                        onForgotPassword = if (securityManager.hasSecurityQuestion()) {
-                            { currentScreen = SandboxScreen.FORGOT_PASSWORD }
-                        } else null
-                    )
-                }
-                SecurityType.NONE -> {
-                    isPrivateUnlocked = true
-                    isPrivateAreaExpanded = true
-                    currentScreen = SandboxScreen.MAIN
-                }
-            }
+            CredentialPrompt(
+                securityManager = securityManager,
+                securityType = securityType,
+                biometricType = securityManager.unlockBiometricType(biometricReady),
+                onBiometricClick = { onShowBiometricPrompt(onUnlockSuccess) },
+                onUnlock = onUnlockSuccess,
+                onBack = { currentScreen = SandboxScreen.MAIN },
+                onForgotPassword = if (securityManager.hasSecurityQuestion()) {
+                    {
+                        forgotPasswordReturnScreen = SandboxScreen.UNLOCK_PRIVATE
+                        currentScreen = SandboxScreen.FORGOT_PASSWORD
+                    }
+                } else null,
+                requestInitialFocus = !currentPreferBiometric || !biometricReady
+            )
         }
 
         SandboxScreen.SETUP_TYPE_SELECTOR -> {
@@ -488,6 +551,7 @@ fun SandboxNavigation(
                 isBiometricAvailable = securityManager.isBiometricAvailable(),
                 isBiometricEnabled = currentBiometricEnabled,
                 isPreferBiometric = currentPreferBiometric,
+                isSandboxLockEnabled = isSandboxLockEnabled,
                 onBackClick = { currentScreen = SandboxScreen.MAIN },
                 onChangeSecurityType = { type ->
                     if (securityManager.isSetup()) {
@@ -530,6 +594,10 @@ fun SandboxNavigation(
                     securityManager.setPreferBiometric(preferred)
                     currentPreferBiometric = preferred
                 },
+                onChangeSandboxLockEnabled = { enabled ->
+                    securityManager.setSandboxAppLockEnabled(enabled)
+                    isSandboxLockEnabled = enabled
+                },
                 hasSecurityQuestion = hasSecurityQuestion,
                 onSetupRecovery = {
                     currentScreen = SandboxScreen.SETTINGS_RECOVERY
@@ -538,8 +606,14 @@ fun SandboxNavigation(
                     forgotPasswordReturnScreen = SandboxScreen.SETTINGS
                     currentScreen = SandboxScreen.FORGOT_PASSWORD
                 },
-                onBackupAppList = onBackupAppList,
-                onRestoreAppList = onRestoreAppList
+                onBackupAppList = {
+                    isPickingFiles = true
+                    onBackupAppList()
+                },
+                onRestoreAppList = {
+                    isPickingFiles = true
+                    onRestoreAppList()
+                }
             )
         }
 
@@ -559,60 +633,24 @@ fun SandboxNavigation(
                 currentScreen = SandboxScreen.SETTINGS
             }
 
-            when (securityType) {
-                SecurityType.PIN -> {
-                    LockScreen(
-                        isSetup = false,
-                        promptText = null,
-                        onUnlock = onVerified,
-                        onPinEntered = { pin -> securityManager.verifyCredential(pin) },
-                        biometricType = if (currentBiometricEnabled && securityManager.isBiometricAvailable())
-                            securityManager.getBiometricType() else SandboxSecurityManager.BiometricType.NONE,
-                        onBiometricClick = { onShowBiometricPrompt(onVerified) },
-                        onBack = {
-                            pendingSecurityType = null
-                            currentScreen = SandboxScreen.SETTINGS
-                        }
-                    )
-                }
-                SecurityType.PASSWORD -> {
-                    PasswordScreen(
-                        isSetup = false,
-                        promptText = null,
-                        onUnlock = onVerified,
-                        onPasswordEntered = { password -> securityManager.verifyCredential(password) },
-                        biometricType = if (currentBiometricEnabled && securityManager.isBiometricAvailable())
-                            securityManager.getBiometricType() else SandboxSecurityManager.BiometricType.NONE,
-                        onBiometricClick = { onShowBiometricPrompt(onVerified) },
-                        onBack = {
-                            pendingSecurityType = null
-                            currentScreen = SandboxScreen.SETTINGS
-                        }
-                    )
-                }
-                SecurityType.PATTERN -> {
-                    PatternScreen(
-                        isSetup = false,
-                        promptText = null,
-                        onUnlock = onVerified,
-                        onPatternEntered = { pattern -> securityManager.verifyPattern(pattern) },
-                        biometricType = if (currentBiometricEnabled && securityManager.isBiometricAvailable())
-                            securityManager.getBiometricType() else SandboxSecurityManager.BiometricType.NONE,
-                        onBiometricClick = { onShowBiometricPrompt(onVerified) },
-                        onBack = {
-                            pendingSecurityType = null
-                            currentScreen = SandboxScreen.SETTINGS
-                        }
-                    )
-                }
-                SecurityType.NONE -> {
-                    selectedSecurityType = pendingSecurityType ?: SecurityType.PIN
-                    pendingSecurityType = null
-                    firstCredential = null
-                    isConfirmStep = false
-                    currentScreen = SandboxScreen.CHANGE_SECURITY
-                }
+            if (securityType == SecurityType.NONE) {
+                onVerified()
+                return@SandboxNavigation
             }
+
+            val biometricReady = currentBiometricEnabled && securityManager.isBiometricAvailable()
+
+            CredentialPrompt(
+                securityManager = securityManager,
+                securityType = securityType,
+                biometricType = securityManager.unlockBiometricType(biometricReady),
+                onBiometricClick = { onShowBiometricPrompt(onVerified) },
+                onUnlock = onVerified,
+                onBack = {
+                    pendingSecurityType = null
+                    currentScreen = SandboxScreen.SETTINGS
+                }
+            )
         }
 
         SandboxScreen.CHANGE_SECURITY -> {
@@ -751,7 +789,7 @@ fun SandboxNavigation(
             val securityQuestion = securityManager.getSecurityQuestion()
 
             if (securityQuestion == null) {
-                currentScreen = SandboxScreen.UNLOCK_PRIVATE
+                currentScreen = forgotPasswordReturnScreen
                 return@SandboxNavigation
             }
 
@@ -778,5 +816,60 @@ fun SandboxNavigation(
                 }
             )
         }
+    }
+}
+
+private const val SANDBOX_LOCK_GRACE_MS = 30_000L
+
+private fun SandboxSecurityManager.unlockBiometricType(
+    biometricReady: Boolean
+): SandboxSecurityManager.BiometricType =
+    if (biometricReady) getBiometricType() else SandboxSecurityManager.BiometricType.NONE
+
+@Composable
+private fun CredentialPrompt(
+    securityManager: SandboxSecurityManager,
+    securityType: SecurityType,
+    biometricType: SandboxSecurityManager.BiometricType,
+    onBiometricClick: () -> Unit,
+    onUnlock: () -> Unit,
+    onBack: () -> Unit,
+    onForgotPassword: (() -> Unit)? = null,
+    promptText: String? = null,
+    requestInitialFocus: Boolean = true
+) {
+    when (securityType) {
+        SecurityType.PIN -> LockScreen(
+            isSetup = false,
+            promptText = promptText,
+            onUnlock = onUnlock,
+            onPinEntered = { pin -> securityManager.verifyCredential(pin) },
+            biometricType = biometricType,
+            onBiometricClick = onBiometricClick,
+            onBack = onBack,
+            onForgotPassword = onForgotPassword
+        )
+        SecurityType.PASSWORD -> PasswordScreen(
+            isSetup = false,
+            promptText = promptText,
+            onUnlock = onUnlock,
+            onPasswordEntered = { password -> securityManager.verifyCredential(password) },
+            biometricType = biometricType,
+            onBiometricClick = onBiometricClick,
+            onBack = onBack,
+            onForgotPassword = onForgotPassword,
+            requestInitialFocus = requestInitialFocus
+        )
+        SecurityType.PATTERN -> PatternScreen(
+            isSetup = false,
+            promptText = promptText,
+            onUnlock = onUnlock,
+            onPatternEntered = { pattern -> securityManager.verifyPattern(pattern) },
+            biometricType = biometricType,
+            onBiometricClick = onBiometricClick,
+            onBack = onBack,
+            onForgotPassword = onForgotPassword
+        )
+        SecurityType.NONE -> Unit
     }
 }

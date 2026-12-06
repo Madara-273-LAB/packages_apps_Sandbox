@@ -62,6 +62,7 @@ fun SettingsScreen(
     isBiometricAvailable: Boolean,
     isBiometricEnabled: Boolean,
     isPreferBiometric: Boolean,
+    isSandboxLockEnabled: Boolean,
     hasSecurityQuestion: Boolean,
     onBackClick: () -> Unit,
     onChangeSecurityType: (SecurityType) -> Unit,
@@ -71,6 +72,7 @@ fun SettingsScreen(
     onChangePrivateTimeout: (Int) -> Unit,
     onChangeBiometricEnabled: (Boolean) -> Unit,
     onChangePreferBiometric: (Boolean) -> Unit,
+    onChangeSandboxLockEnabled: (Boolean) -> Unit,
     onSetupRecovery: () -> Unit,
     onForgotPassword: () -> Unit,
     onBackupAppList: () -> Unit,
@@ -98,7 +100,9 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 SecuritySection(
                     currentSecurityType = currentSecurityType,
-                    onChangeSecurityType = onChangeSecurityType
+                    onChangeSecurityType = onChangeSecurityType,
+                    isSandboxLockEnabled = isSandboxLockEnabled,
+                    onChangeSandboxLockEnabled = onChangeSandboxLockEnabled
                 )
             }
 
@@ -192,7 +196,9 @@ private fun BackupRestoreSection(
 @Composable
 private fun SecuritySection(
     currentSecurityType: SecurityType,
-    onChangeSecurityType: (SecurityType) -> Unit
+    onChangeSecurityType: (SecurityType) -> Unit,
+    isSandboxLockEnabled: Boolean,
+    onChangeSandboxLockEnabled: (Boolean) -> Unit
 ) {
     val lockTypeSummary = when (currentSecurityType) {
         SecurityType.PIN -> stringResource(R.string.settings_lock_type_pin)
@@ -239,6 +245,17 @@ private fun SecuritySection(
                 icon = Icons.Outlined.Pattern,
                 onClick = { onChangeSecurityType(SecurityType.PATTERN) }
             )
+        }
+        if (currentSecurityType != SecurityType.NONE) {
+            item {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_sandbox_lock),
+                    summary = stringResource(R.string.settings_sandbox_lock_summary),
+                    checked = isSandboxLockEnabled,
+                    onCheckedChange = onChangeSandboxLockEnabled,
+                    icon = Icons.Outlined.Lock
+                )
+            }
         }
     }
 }

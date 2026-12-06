@@ -197,6 +197,13 @@
     <string name="settings_use_password_summary">Alphanumeric password</string>
     <string name="settings_use_pattern">Use Pattern</string>
     <string name="settings_use_pattern_summary">Draw pattern to unlock</string>
+    <string name="settings_sandbox_lock">Lock Sandbox</string>
+    <string name="settings_sandbox_lock_summary">Ask for your PIN, password or pattern when opening Sandbox</string>
+
+    <!-- Prompts shown when opening Sandbox while Lock Sandbox is on -->
+    <string name="sandbox_lock_prompt_pin">Enter your PIN to open Sandbox</string>
+    <string name="sandbox_lock_prompt_password">Enter your password to open Sandbox</string>
+    <string name="sandbox_lock_prompt_pattern">Draw your pattern to open Sandbox</string>
 
     <string name="settings_biometrics_title">Biometrics</string>
     <string name="settings_biometric_unlock">Unlock with Biometrics</string>

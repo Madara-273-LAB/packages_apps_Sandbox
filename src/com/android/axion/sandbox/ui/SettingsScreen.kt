@@ -409,7 +409,7 @@ private fun AboutSection() {
                 icon = Icons.Outlined.Info,
                 showExternalIcon = true,
                 onClick = {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Lunaris-AOSP/packages_apps_Sandbox"))
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Madara-273-LAB/packages_apps_Sandbox"))
                     context.startActivity(intent)
                 }
             )

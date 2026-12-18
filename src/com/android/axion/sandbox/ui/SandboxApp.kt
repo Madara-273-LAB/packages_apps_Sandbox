@@ -593,12 +593,18 @@ fun SandboxApp(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(bottom = 16.dp)
+                        .padding(bottom = FloatingToolbarBottomMargin)
                 )
             }
         }
     }
 }
+
+private val FloatingToolbarHeight = 64.dp
+private val FloatingToolbarBottomMargin = 16.dp
+
+/** Space above the navigation bar that tab content must keep clear of the floating toolbar. */
+internal val FloatingToolbarClearance = FloatingToolbarHeight + FloatingToolbarBottomMargin
 
 @Composable
 private fun M3EFloatingToolbar(
@@ -635,7 +641,7 @@ private fun M3EFloatingToolbar(
                 translationY = offsetY
                 this.alpha = alpha
             }
-            .height(64.dp)
+            .height(FloatingToolbarHeight)
     ) {
         Row(
             modifier = Modifier

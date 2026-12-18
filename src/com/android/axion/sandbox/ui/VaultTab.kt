@@ -199,6 +199,7 @@ fun VaultTab(
             floatingActionButton = {
             if (!isMultiSelectMode) {
                 ExtendedFloatingActionButton(
+                    modifier = Modifier.padding(bottom = FloatingToolbarClearance),
                     onClick = { 
                         onPickingFilesChange(true)
                         pickFilesLauncher.launch(arrayOf("*/*")) 
@@ -213,25 +214,32 @@ fun VaultTab(
         bottomBar = {
             if (isMultiSelectMode) {
                 BottomAppBar(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(bottom = FloatingToolbarClearance),
                     actions = {
                         IconButton(onClick = { selectedFiles = emptySet() }) { Icon(Icons.Default.Close, null) }
-                        Text("${selectedFiles.size} selected")
+                        Text("${selectedFiles.size} selected", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     floatingActionButton = {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { showRestoreConfirm = true }) {
-                                Icon(Icons.Default.Restore, null)
+                            FilledTonalButton(
+                                onClick = { showRestoreConfirm = true },
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Default.Restore, null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Restore")
                             }
                             FilledTonalButton(
                                 onClick = { showDeleteConfirm = true },
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             ) {
-                                Icon(Icons.Default.Delete, null)
+                                Icon(Icons.Default.Delete, null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Delete")
                             }
@@ -280,7 +288,12 @@ fun VaultTab(
                             onLongClick = { toggleSelection(file.id) })
                     }
                 }
-                item(span = { GridItemSpan(3) }) { Spacer(modifier = Modifier.height(80.dp)) }
+                // The selection bar is already part of paddingValues; the import button is not.
+                if (!isMultiSelectMode) {
+                    item(span = { GridItemSpan(3) }) {
+                        Spacer(modifier = Modifier.height(FloatingToolbarClearance + 72.dp))
+                    }
+                }
             }
         }
     }
@@ -332,7 +345,8 @@ fun VaultTab(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 32.dp, start = 16.dp, end = 16.dp),
+                .navigationBarsPadding()
+                .padding(bottom = FloatingToolbarClearance + 88.dp, start = 16.dp, end = 16.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
             Box(

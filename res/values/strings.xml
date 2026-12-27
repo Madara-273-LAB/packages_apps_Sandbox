@@ -56,6 +56,32 @@
     <string name="isolate_app_title">Isolate App</string>
     <string name="isolate_app_description">Isolate from other apps, restrict permissions and settings</string>
 
+    <string name="app_list_rule_title">Hide App List</string>
+    <string name="app_list_rule_enable_title">Hide other apps from this app</string>
+    <string name="app_list_rule_enable_description">Choose which installed apps this app can detect. The hidden apps keep working normally for you and for every other app.</string>
+    <string name="app_list_whitelist_title">Whitelist mode</string>
+    <string name="app_list_whitelist_description_off">Only the selected apps are hidden</string>
+    <string name="app_list_whitelist_description_on">Every app is hidden except the selected ones</string>
+    <string name="app_list_keep_system_title">Keep system apps visible</string>
+    <string name="app_list_keep_system_description">Recommended. Hiding system apps can make this app crash.</string>
+    <string name="app_list_hidden_apps">Hidden apps</string>
+    <string name="app_list_visible_apps">Visible apps</string>
+    <string name="app_list_not_installed">Not installed</string>
+    <plurals name="app_list_app_count">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apps</item>
+    </plurals>
+    <string name="app_list_templates_title">Templates</string>
+    <string name="app_list_templates_description">Save app lists that you can reuse for several apps</string>
+    <string name="app_list_templates_none_used">None used</string>
+    <string name="app_list_templates_empty">No templates yet</string>
+    <string name="app_list_templates_manage">Manage templates</string>
+    <string name="app_list_template_create">New template</string>
+    <string name="app_list_template_name">Name</string>
+    <string name="app_list_template_name_exists">A template with this name already exists</string>
+    <string name="app_list_template_delete_title">Delete %s?</string>
+    <string name="app_list_template_delete_message">Apps that use this template will no longer apply it.</string>
+
     <!-- Sandbox sub-settings -->
     <string name="sandbox_options_title">Sandbox Options</string>
     <string name="restrict_internet_title">Restrict Internet</string>

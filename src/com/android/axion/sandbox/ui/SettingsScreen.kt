@@ -153,6 +153,11 @@ fun SettingsScreen(
 
             item {
                 Spacer(modifier = Modifier.height(12.dp))
+                AppListTemplatesPreference()
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(12.dp))
                 BackupRestoreSection(
                     onBackup = onBackupAppList,
                     onRestore = onRestoreAppList

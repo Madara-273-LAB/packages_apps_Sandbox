@@ -1080,6 +1080,14 @@ fun AppDetailScreen(
                 val sandboxManager = remember {
                     context.getSystemService(android.app.AxSandboxManager::class.java)
                 }
+                AppListRuleOptions(app = app, sandboxManager = sandboxManager)
+            }
+
+            item {
+                val context = LocalContext.current
+                val sandboxManager = remember {
+                    context.getSystemService(android.app.AxSandboxManager::class.java)
+                }
                 SandboxOptionsDropdown(
                     app = app,
                     sandboxManager = sandboxManager,
@@ -1682,6 +1690,10 @@ private fun AppQuickActionsSheet(
             )
         }
 
+        item {
+            AppListRuleOptions(app = app, sandboxManager = sandboxManager)
+        }
+
             item {
                 SandboxOptionsDropdown(
                     app = app,
@@ -2088,7 +2100,7 @@ private fun launchApp(context: Context, packageName: String, userId: Int = 0) {
     }
 }
 
-private object AppIconCache {
+internal object AppIconCache {
     private val cache = LruCache<String, Painter>(1024)
 
     fun get(key: String): Painter? = cache.get(key)

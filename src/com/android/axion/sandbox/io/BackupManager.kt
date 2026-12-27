@@ -17,8 +17,11 @@ package com.android.axion.sandbox.io
 
 import android.app.AxSandboxManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
+import com.android.internal.app.AppListRule
+import com.android.internal.app.AppListTemplate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -100,6 +103,7 @@ class BackupManager(private val context: Context) {
             }
 
             root.put("apps", appsArray)
+            exportAppListRules(sandboxManager, root)
 
             context.contentResolver.openOutputStream(uri)?.use { os ->
                 os.write(root.toString(2).toByteArray())
@@ -187,6 +191,7 @@ class BackupManager(private val context: Context) {
                     // Continue with the next app
                 }
             }
+            importAppListRules(sandboxManager, root)
 
             true
         } catch (e: Exception) {
@@ -194,4 +199,63 @@ class BackupManager(private val context: Context) {
             false
         }
     }
+
+    private fun exportAppListRules(sandboxManager: AxSandboxManager, root: JSONObject) {
+        val templates = JSONArray()
+        for (template in sandboxManager.appListTemplates) {
+            templates.put(JSONObject()
+                .put("name", template.name)
+                .put("packages", JSONArray(template.packages.asList())))
+        }
+        root.put("appListTemplates", templates)
+
+        val rules = JSONArray()
+        for (rule in sandboxManager.appListRules) {
+            rules.put(JSONObject()
+                .put("packageName", rule.packageName)
+                .put("userId", rule.userId)
+                .put("whitelist", rule.whitelist)
+                .put("excludeSystemApps", rule.excludeSystemApps)
+                .put("templates", JSONArray(rule.templates.asList()))
+                .put("packages", JSONArray(rule.packages.asList())))
+        }
+        root.put("appListRules", rules)
+    }
+
+    private fun importAppListRules(sandboxManager: AxSandboxManager, root: JSONObject) {
+        val templatesArray = root.optJSONArray("appListTemplates") ?: return
+        val rulesArray = root.optJSONArray("appListRules") ?: return
+
+        for (i in 0 until templatesArray.length()) {
+            val entry = templatesArray.getJSONObject(i)
+            sandboxManager.setAppListTemplate(AppListTemplate().apply {
+                name = entry.getString("name")
+                packages = entry.getJSONArray("packages").toStringArray()
+            })
+        }
+
+        for (rule in sandboxManager.appListRules) {
+            sandboxManager.removeAppListRule(rule.packageName, rule.userId)
+        }
+        for (i in 0 until rulesArray.length()) {
+            val entry = rulesArray.getJSONObject(i)
+            val rule = AppListRule().apply {
+                packageName = entry.getString("packageName")
+                userId = entry.optInt("userId", 0)
+                whitelist = entry.optBoolean("whitelist", false)
+                excludeSystemApps = entry.optBoolean("excludeSystemApps", true)
+                templates = entry.getJSONArray("templates").toStringArray()
+                packages = entry.getJSONArray("packages").toStringArray()
+            }
+            try {
+                context.packageManager.getPackageInfoAsUser(rule.packageName, 0, rule.userId)
+            } catch (e: PackageManager.NameNotFoundException) {
+                Log.w(TAG, "Skipping app list rule for uninstalled package: ${rule.packageName}")
+                continue
+            }
+            sandboxManager.setAppListRule(rule)
+        }
+    }
+
+    private fun JSONArray.toStringArray(): Array<String> = Array(length()) { getString(it) }
 }

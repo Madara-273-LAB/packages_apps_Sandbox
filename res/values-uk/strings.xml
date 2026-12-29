@@ -238,4 +238,31 @@
     <string name="verify_pin_prompt">Введіть поточний PIN-код, щоб змінити захист</string>
     <string name="verify_password_prompt">Введіть поточний пароль, щоб змінити захист</string>
     <string name="verify_pattern_prompt">Намалюйте поточний ключ, щоб змінити захист</string>
+    <string name="app_list_rule_title">Приховати список додатків</string>
+    <string name="app_list_rule_enable_title">Приховати інші додатки від цього</string>
+    <string name="app_list_rule_enable_description">Виберіть, які встановлені додатки може бачити цей додаток. Приховані й далі звичайно працюють для вас і решти додатків.</string>
+    <string name="app_list_whitelist_title">Режим білого списку</string>
+    <string name="app_list_whitelist_description_off">Приховано лише вибрані додатки</string>
+    <string name="app_list_whitelist_description_on">Приховано всі додатки, крім вибраних</string>
+    <string name="app_list_keep_system_title">Залишити системні додатки видимими</string>
+    <string name="app_list_keep_system_description">Рекомендовано. Без системних додатків цей додаток може вилітати.</string>
+    <string name="app_list_hidden_apps">Приховані додатки</string>
+    <string name="app_list_visible_apps">Видимі додатки</string>
+    <string name="app_list_not_installed">Не встановлено</string>
+    <plurals name="app_list_app_count">
+        <item quantity="one">%d додаток</item>
+        <item quantity="few">%d додатки</item>
+        <item quantity="many">%d додатків</item>
+        <item quantity="other">%d додатка</item>
+    </plurals>
+    <string name="app_list_templates_title">Шаблони</string>
+    <string name="app_list_templates_description">Збережіть списки додатків, щоб використовувати їх повторно</string>
+    <string name="app_list_templates_none_used">Не використовуються</string>
+    <string name="app_list_templates_empty">Шаблонів ще немає</string>
+    <string name="app_list_templates_manage">Керувати шаблонами</string>
+    <string name="app_list_template_create">Новий шаблон</string>
+    <string name="app_list_template_name">Назва</string>
+    <string name="app_list_template_name_exists">Шаблон із такою назвою вже є</string>
+    <string name="app_list_template_delete_title">Видалити %s?</string>
+    <string name="app_list_template_delete_message">Додатки більше не застосовуватимуть цей шаблон.</string>
 </resources>
